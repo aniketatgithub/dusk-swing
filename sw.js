@@ -1,5 +1,5 @@
 // Network-first for code (so updates actually reach players), cache fallback offline.
-const CACHE = 'dusk-swing-v2';
+const CACHE = 'dusk-swing-v3';
 const SHELL = ['./', 'index.html', 'game.js', 'three.module.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

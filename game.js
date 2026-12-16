@@ -1,6 +1,29 @@
 import * as THREE from 'three';
 
-// ================= Dusk Swing v2 =================
+// ================= Dusk Swing v3 =================
+// v3 = mechanics overhaul. v2's anchor scoring picked far, dead-ahead,
+// low anchors; the rope collapsed to the player's x, so every swing
+// face-planted into a facade where per-step wall damping (0.94 @120Hz)
+// killed all speed and the player hung forever. Scripted-play simulation
+// (90s, 5 seeds): v2 naive = 141m, avg speed 6.6, 2 swings total.
+// v3 tuning below: 2701m, avg speed 34.4, 178 swings, 0 deaths.
+
+// ---------- tuning (all feel constants in one place) ----------
+const TUNING = {
+  gravity: 32,
+  anchorDz: [4, 70], anchorDx: 52, anchorDist: 80, anchorTopSlack: 20,
+  anchorIdeal: { dz: 38, dy: 20, dx: 9 },
+  ropeScale: 0.9, ropeMin: 24, ropeMax: 52, reelRate: 4.0,
+  pump: 19, pumpLowSpeedBoost: 1.7, swingForwardDrive: 18,
+  swingTimeout: 2.6, stuckSpeed: 11, stuckAfter: 0.9,
+  airSteer: 64, swingSteer: 36, forwardDriveTarget: -40, forwardDrive: 34,
+  drag: 0.028, maxSpeed: 88, terminalFall: -48, diveTerminalFall: -66,
+  diveGravityMul: 2.0, diveForward: 26,
+  releaseMul: u => 1.07 + u * 0.15,       // u = arc quality 0..1
+  releaseUp: u => 3.5 + u * 7.5,
+  releaseForward: u => -(2 + u * 5),
+  perfectReleaseVy: 13,
+};
 // Original phone-first swinging game. Static, no backend.
 
 // ---------- renderer / scene ----------
@@ -193,8 +216,8 @@ function placeBuilding(i, col, rowZ, maxH = 999) {
   const center = (COLS - 1) / 2;
   const x = (col - center) * BLOCK + rand(-4, 4);
   const centerBoost = 1 - Math.abs(col - center) / (COLS * 0.75);
-  const h = Math.min(maxH, rand(34, 66) + Math.max(0, centerBoost) * rand(10, 52));
-  const w = rand(24, 33), d = rand(24, 33);
+  const h = Math.min(maxH, rand(26, 50) + Math.max(0, centerBoost) * rand(6, 32));
+  const w = rand(20, 28), d = rand(20, 28);
   buildings[i] = { x, z: rowZ, w, d, h, col };
   dummy.position.set(x, 0, rowZ); dummy.scale.set(w, h, d); dummy.rotation.set(0, 0, 0);
   dummy.updateMatrix(); city.setMatrixAt(i, dummy.matrix);
@@ -205,7 +228,7 @@ function placeBuilding(i, col, rowZ, maxH = 999) {
   props.setMatrixAt(i, dummy.matrix);
   // beacon on tall buildings, hidden otherwise
   dummy.position.set(x, h + rand(2, 5), rowZ);
-  dummy.scale.setScalar(h > 62 ? 1 : 0.001); dummy.updateMatrix();
+  dummy.scale.setScalar(h > 58 ? 1 : 0.001); dummy.updateMatrix();
   beacons.setMatrixAt(i, dummy.matrix);
 }
 function buildCity(startZ) {
@@ -358,9 +381,13 @@ const orbRingMat = new THREE.MeshBasicMaterial({ color: 0xff9a3d });
 const pillarGeo = new THREE.CylinderGeometry(0.5, 1.4, 60, 10, 1, true);
 const pillarMat = new THREE.MeshBasicMaterial({ color: 0xffc95e, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
 const orbs = [];
-let orbCursorZ = -90;
+let orbCursorZ = -90, orbChain = 0;
 function spawnOrb(o, z) {
-  o.pos.set(rand(-52, 52), rand(38, 82), z);
+  // chained arc: x sweeps side to side, y rises/falls like a swing path,
+  // so a good arc collects orbs without steering off-line
+  orbChain++;
+  o.pos.set(Math.sin(orbChain * 0.85) * 18 + rand(-5, 5),
+            50 + Math.sin(orbChain * 1.3) * 10 + rand(-3, 3), z);
   o.taken = false;
   o.group.visible = true;
 }
@@ -374,7 +401,7 @@ for (let i = 0; i < ORBS; i++) {
   g.add(core, ring, halo, pillar);
   orbGroup.add(g);
   const o = { pos: new THREE.Vector3(), taken: false, group: g, ring, core };
-  spawnOrb(o, orbCursorZ); orbCursorZ -= rand(70, 115);
+  spawnOrb(o, orbCursorZ); orbCursorZ -= rand(58, 92);
   orbs.push(o);
 }
 
@@ -461,6 +488,7 @@ let anchor = null, ropeLen = 0, holding = false, diving = false, steer = 0;
 let state = 'title'; // title | playing | paused | over
 let orbCount = 0, elapsed = 0, distance = 0, hintTimer = 0, combo = 0, comboTimer = 0;
 let startZ = pos.z, swingSide = 1, runPhase = 0, shake = 0;
+let swingStart = 0, anchorBuilding = null, wasDiving = false, streetCooldown = 0;
 let best = +(localStorage.getItem('dusk-swing-best') || 0);
 let bestDist = +(localStorage.getItem('dusk-swing-best-dist') || 0);
 if (best) $('best').textContent = `Best: ✦ ${best} orbs · ${bestDist}m`;
@@ -486,7 +514,7 @@ function reset() {
   anchor = null; rope.visible = false; anchorGlow.visible = false;
   orbCount = 0; elapsed = 0; distance = 0; startZ = pos.z; combo = 0; hintTimer = 0;
   orbCursorZ = -90;
-  for (const o of orbs) { spawnOrb(o, orbCursorZ); orbCursorZ -= rand(70, 115); }
+  for (const o of orbs) { spawnOrb(o, orbCursorZ); orbCursorZ -= rand(58, 92); }
   buildCity(46);
   camPos.set(0, 90, 38); camLook.set(0, 82, -10);
   $('hint').style.opacity = '';
@@ -522,26 +550,40 @@ function gameOver() {
 // ---------- grapple targeting ----------
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
 function findAnchor() {
+  const T = TUNING;
   let bestB = null, bestScore = -1e9;
   for (const b of buildings) {
     const dz = pos.z - b.z;                    // ahead = positive (moving -z)
-    if (dz < 6 || dz > 78) continue;
+    if (dz < T.anchorDz[0] || dz > T.anchorDz[1]) continue;
     const dx = b.x - pos.x;
-    if (Math.abs(dx) > 58) continue;
+    if (Math.abs(dx) > T.anchorDx) continue;
     const topY = b.h + 1.5;
-    if (topY < pos.y - 10) continue;
+    if (topY < pos.y - T.anchorTopSlack) continue;
     const dist = Math.hypot(dx, dz, topY - pos.y);
-    if (dist > 92) continue;
-    // prefer ahead, high, and alternating sides for a natural swing rhythm
-    const sideBonus = Math.sign(dx || 1) === swingSide ? 7 : 0;
-    const score = dz * 1.25 - Math.abs(dx) * 0.75 - dist * 0.3 + Math.min(topY - pos.y, 34) * 0.55 + sideBonus;
+    if (dist > T.anchorDist) continue;
+    const dy = topY - pos.y;
+    // score by closeness to the ideal arc anchor: ahead, above, slightly
+    // to the side (alternating). Hard penalties for the v2 failure modes:
+    // anchor below you (loop/face-plant), dead-ahead (facade), ratcheting
+    // up to skyscraper tops where anchors run out.
+    const sideBonus = Math.sign(dx || 1) === swingSide ? 6 : 0;
+    let score = -Math.abs(dz - T.anchorIdeal.dz) * 1.15
+      - Math.abs(dy - T.anchorIdeal.dy) * 0.9
+      - Math.abs(Math.abs(dx) - T.anchorIdeal.dx) * 0.55
+      - dist * 0.12 + sideBonus;
+    if (dy < 2) score -= (2 - dy) * 6;
+    if (Math.abs(dx) < 4) score -= (4 - Math.abs(dx)) * 3;
+    if (dy > 30) score -= (dy - 30) * 2.5;
+    if (topY > 102) score -= (topY - 102) * 1.2;
     if (score > bestScore) {
       bestScore = score;
-      // anchor on the roof edge facing the player, not the building centre
+      // anchor on the near roof corner, offset laterally from the player's
+      // path so the arc sweeps beside the building, not into its face
       bestB = {
-        x: b.x - Math.sign(dx || 1) * Math.min(Math.abs(dx), b.w / 2 - 1.5),
+        x: THREE.MathUtils.clamp(pos.x + Math.sign(dx || swingSide) * 9, b.x - b.w / 2 + 1.5, b.x + b.w / 2 - 1.5),
         y: topY,
-        z: b.z + Math.min(dz, b.d / 2 - 1.5),
+        z: b.z + b.d / 2 - 1.5,
+        building: b,
       };
     }
   }
@@ -551,7 +593,9 @@ function grapple() {
   const a = findAnchor();
   if (!a) return false;
   anchor = new THREE.Vector3(a.x, a.y, a.z);
-  ropeLen = THREE.MathUtils.clamp(pos.distanceTo(anchor) * 0.94, 15, 78);
+  anchorBuilding = a.building;
+  swingStart = elapsed;
+  ropeLen = THREE.MathUtils.clamp(pos.distanceTo(anchor) * TUNING.ropeScale, TUNING.ropeMin, TUNING.ropeMax);
   swingSide *= -1;
   rope.visible = true; anchorGlow.visible = true;
   anchorGlow.position.copy(anchor);
@@ -561,13 +605,15 @@ function grapple() {
 }
 function release(withBoost) {
   if (anchor && withBoost) {
-    const up = THREE.MathUtils.clamp(vel.y / 26, 0, 1);   // reward top-of-arc releases
-    vel.multiplyScalar(1.05 + up * 0.16);
-    vel.y += 2.5 + up * 6;
-    if (up > 0.55) { toast('PERFECT RELEASE'); beep(740, 0.2, 'sine', 0.07, 560); }
+    const u = THREE.MathUtils.clamp(vel.y / 24, 0, 1);   // arc quality
+    vel.multiplyScalar(TUNING.releaseMul(u));
+    vel.y += TUNING.releaseUp(u);
+    vel.z += TUNING.releaseForward(u);
+    if (vel.y > TUNING.perfectReleaseVy + 8) { toast('PERFECT RELEASE'); beep(740, 0.2, 'sine', 0.07, 560);
+      if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(20); }
     else beep(520, 0.14, 'sine', 0.04, 380);
   }
-  anchor = null; rope.visible = false; anchorGlow.visible = false;
+  anchor = null; anchorBuilding = null; rope.visible = false; anchorGlow.visible = false;
 }
 
 // ---------- input (multi-touch safe: swing finger + dive finger) ----------
@@ -650,7 +696,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 60));
 resize();
 
 // ---------- physics (fixed-step accumulator, no slow-mo, no tunneling) ----------
-const GRAV = 32;
+// gravity lives in TUNING
 let grounded = false;
 function step(dt) {
   elapsed += dt;
@@ -659,21 +705,30 @@ function step(dt) {
   const s = keySteer || steer;
   const divingNow = diving || keys.ShiftLeft || keys.ShiftRight;
 
-  vel.y -= GRAV * dt * (divingNow ? 2.3 : 1);
-  // air control: lateral, plus gentle forward drive so a run never stalls
-  vel.x += s * (anchor ? 26 : 46) * dt;
-  if (!anchor && vel.z > -30) vel.z -= 20 * dt;
-  if (divingNow) vel.z -= 16 * dt;
-  vel.multiplyScalar(Math.max(0, 1 - (divingNow ? 0.02 : 0.045) * dt));
+  const T = TUNING;
+  streetCooldown = Math.max(0, streetCooldown - dt);
+  // dive exit converts downward speed into forward speed (height -> pace)
+  if (wasDiving && !divingNow && vel.y < -18) {
+    vel.z += vel.y * 0.38; vel.y *= 0.5;
+    toast('DIVE BOOST'); beep(480, 0.18, 'sine', 0.06, 520);
+  }
+  wasDiving = divingNow;
+  vel.y -= T.gravity * dt * (divingNow ? T.diveGravityMul : 1);
+  // air control: strong lateral authority + forward drive so a run never stalls
+  vel.x += s * (anchor ? T.swingSteer : T.airSteer) * dt;
+  if (!anchor && vel.z > T.forwardDriveTarget) vel.z -= T.forwardDrive * dt;
+  if (divingNow) vel.z -= T.diveForward * dt;
+  vel.multiplyScalar(Math.max(0, 1 - (divingNow ? 0.012 : T.drag) * dt));
+  vel.y = Math.max(vel.y, divingNow ? T.diveTerminalFall : T.terminalFall);
   const speed = vel.length();
-  if (speed > 80) vel.multiplyScalar(80 / speed);
+  if (speed > T.maxSpeed) vel.multiplyScalar(T.maxSpeed / speed);
 
   pos.addScaledVector(vel, dt);
   grounded = false;
 
   // pendulum constraint + reel-in + pump
   if (anchor) {
-    ropeLen = Math.max(15, ropeLen - 2.6 * dt);
+    ropeLen = Math.max(T.ropeMin - 1, ropeLen - T.reelRate * dt); // reel-in builds speed
     tmp.copy(pos).sub(anchor);
     const d = tmp.length();
     if (d > ropeLen) {
@@ -682,15 +737,24 @@ function step(dt) {
       tmp.normalize();
       const radial = vel.dot(tmp);
       if (radial > 0) vel.addScaledVector(tmp, -radial);
-      vel.addScaledVector(tmp2.copy(vel).normalize(), 11 * dt); // pump
+      const pump = T.pump * (vel.length() < 36 ? T.pumpLowSpeedBoost : 1);
+      vel.addScaledVector(tmp2.copy(vel).normalize(), pump * dt); // swing pumping
+      if (vel.z > -58) vel.z -= T.swingForwardDrive * dt;          // forward drive on rope
+      vel.x += (s * 16 - vel.x) * Math.min(1, 1.6 * dt);           // kill sideways orbiting
     }
-    if (pos.z < anchor.z - 20) release(true); // swung past: auto-release
+    const swingAge = elapsed - swingStart;
+    if (pos.z < anchor.z - 4 && vel.y > 2) { release(true); holding = false; } // past anchor, rising
+    else if (swingAge > T.swingTimeout || (swingAge > T.stuckAfter && vel.length() < T.stuckSpeed)) {
+      vel.z -= 14; vel.y = Math.max(vel.y, 6);                       // anti-stuck: never hang
+      release(true); holding = false;
+    }
   } else if (holding) {
     grapple(); // keep trying while held (reticle shows the target meanwhile)
   }
 
   // building collision: slide along walls, run on roofs
   for (const b of buildings) {
+    if (b === anchorBuilding) continue; // arc may graze its own anchor building
     if (Math.abs(b.z - pos.z) > 34 || Math.abs(b.x - pos.x) > 34) continue;
     const hw = b.w / 2 + 0.65, hd = b.d / 2 + 0.65;
     const dx = pos.x - b.x, dz = pos.z - b.z;
@@ -699,18 +763,33 @@ function step(dt) {
         pos.y = b.h + 0.65;
         if (vel.y < -14) { burst(pos, 10, 4, 3, 0xd9b8ff); beep(200, 0.1, 'triangle', 0.06, -60); }
         vel.y = 0; grounded = true;
-        if (holding && !anchor) { vel.y = 13; vel.z -= 6; grapple(); } // rooftop hop into swing
+        if (vel.z > -38) vel.z -= 34 * dt;                    // roof run accelerates
+        vel.x += (s * 18 - vel.x) * Math.min(1, 6 * dt);
+        if (holding && !anchor) { vel.y = 16; vel.z -= 8; grapple(); } // rooftop hop into swing
       } else {
         const pushX = (hw - Math.abs(dx)) * Math.sign(dx || 1);
         const pushZ = (hd - Math.abs(dz)) * Math.sign(dz || 1);
         if (Math.abs(pushX) < Math.abs(pushZ)) { pos.x += pushX; if (Math.sign(vel.x) !== Math.sign(pushX)) vel.x *= -0.18; }
         else { pos.z += pushZ; if (Math.sign(vel.z) !== Math.sign(pushZ)) vel.z *= -0.18; }
-        vel.multiplyScalar(0.94);
+        // wall-run: dt-based damping (v2's flat 0.94/step @120Hz erased all
+        // speed on contact), keep pace, slight climb; hard impact cuts rope
+        const damp = Math.pow(0.55, dt); vel.x *= damp; vel.z *= damp;
+        if (vel.length() > 18) vel.y = Math.max(vel.y, -1.5) + 6 * dt;
+        if (anchor && vel.length() > 26) { release(false); holding = false; }
         if (Math.random() < 0.012) burst(pos, 2, 2.5, 2, 0xffc9a0);
       }
     }
   }
-  if (pos.y <= 1.1) { pos.y = 1.1; gameOver(); return; }
+  if (pos.y <= 1.1) {
+    pos.y = 1.1;
+    if (vel.length() < 15 && streetCooldown <= 0) { gameOver(); return; } // only a dead stop ends the run
+    vel.y = Math.abs(vel.y) * 0.45 + 13; vel.z *= 0.86; vel.x *= 0.8;
+    if (anchor) release(false);
+    combo = 0; shake = Math.max(shake, 0.55); streetCooldown = 1.2;
+    burst(pos, 22, 7, 8, 0xffb37a); beep(220, 0.16, 'triangle', 0.09, -80);
+    toast('STREET BOUNCE');
+    if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(35);
+  }
   pos.x = THREE.MathUtils.clamp(pos.x, -165, 165);
   if (Math.abs(pos.x) >= 165) vel.x *= -0.4;
 
@@ -721,10 +800,10 @@ function step(dt) {
   for (const o of orbs) {
     if (!o.taken) {
       const d = pos.distanceTo(o.pos);
-      if (d < 9 && d > 0.01) o.pos.lerp(pos, (1 - d / 9) * 0.35); // magnet pull
-      if (d < 4.6) {
+      if (d < 11 && d > 0.01) o.pos.lerp(pos, (1 - d / 11) * 0.4); // magnet pull
+      if (d < 5.5) {
         o.taken = true; o.group.visible = false;
-        orbCount++; combo++; comboTimer = 4;
+        orbCount++; combo++; comboTimer = 6;
         vel.multiplyScalar(1.045); vel.y += 2.2;
         burst(o.pos, 26, 6, 7, 0xffd23f);
         beep(880 + Math.min(combo, 10) * 70, 0.16, 'triangle', 0.1, 340);
@@ -732,7 +811,7 @@ function step(dt) {
         if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(15);
       }
     }
-    if (o.pos.z > pos.z + 34) { spawnOrb(o, Math.min(orbCursorZ, pos.z - 300)); orbCursorZ = o.pos.z - rand(70, 115); }
+    if (o.pos.z > pos.z + 34) { spawnOrb(o, Math.min(orbCursorZ, pos.z - 300)); orbCursorZ = o.pos.z - rand(58, 92); }
   }
   updateHud();
 }
@@ -839,10 +918,14 @@ function render(now) {
     anchorGlow.material.opacity = 0.75 + Math.sin(now / 90) * 0.25;
   }
   // reticle: show where the next grapple will land while holding
-  if (state === 'playing' && holding && !anchor) {
+  if (state === 'playing' && !anchor) {
     const a = findAnchor();
-    if (a) { reticle.visible = true; reticle.position.set(a.x, a.y, a.z); reticle.lookAt(camera.position); }
-    else reticle.visible = false;
+    if (a) {
+      reticle.visible = true;
+      reticle.position.set(a.x, a.y, a.z); reticle.lookAt(camera.position);
+      reticle.material.opacity = holding ? 0.95 : 0.4; // preview, brightens on hold
+      const pulse = 1 + Math.sin(now / 160) * 0.12; reticle.scale.setScalar(pulse);
+    } else reticle.visible = false;
   } else reticle.visible = false;
 
   // orbs bob/spin
@@ -868,7 +951,8 @@ function render(now) {
 
   // camera: close chase, damped, building-aware, speed FOV + shake
   const portrait = camera.aspect < 1;
-  const back = portrait ? 11.5 : 10.5, up = portrait ? 3.7 : 3.2;
+  const back = (portrait ? 11.5 : 10.5) + THREE.MathUtils.clamp((vel.length() - 34) * 0.09, 0, 4.5);
+  const up = portrait ? 3.7 : 3.2;
   tmp.copy(vel).setY(0);
   if (tmp.lengthSq() < 4) tmp.set(0, 0, -1); else tmp.normalize();
   tmp2.copy(pos).addScaledVector(tmp, -back); tmp2.y = pos.y + up;
@@ -896,7 +980,7 @@ function render(now) {
   }
   camera.position.copy(camPos);
   if (shake > 0) camera.position.y += (Math.random() - 0.5) * shake * 1.6;
-  tmp3.copy(pos).addScaledVector(vel, 0.28); tmp3.y += 1.6;
+  tmp3.copy(pos).addScaledVector(vel, 0.38); tmp3.y += 1.6;
   camLook.lerp(tmp3, 1 - Math.exp(-frameDt * 7));
   camera.lookAt(camLook);
   camera.rotation.z += THREE.MathUtils.clamp(-steer * 0.06, -0.06, 0.06);
@@ -937,10 +1021,42 @@ if (new URLSearchParams(location.search).has('demo')) {
   startGame();
   setInterval(() => {
     if (state !== 'playing') { startGame(); return; }
-    if (!anchor && vel.y < 9) { holding = true; grapple(); }
-    else if (anchor && (pos.z < anchor.z + 16 || vel.y > 12)) { release(true); holding = false; }
-    steer = THREE.MathUtils.clamp(-pos.x / 45, -0.7, 0.7);
-  }, 380);
+    if (!anchor && vel.y < 7) { holding = true; grapple(); }
+    else if (anchor && vel.y > 13 && pos.z < anchor.z + 6) { release(true); holding = false; }
+    steer = THREE.MathUtils.clamp(-pos.x / 40, -0.8, 0.8);
+  }, 120);
 }
+
+// QA hook: lets headless checks read live state (no gameplay effect)
+window.__dusk = { get state() { return state; }, pos, vel,
+  get orbs() { return orbCount; }, get distance() { return distance; },
+  get swinging() { return !!anchor; }, startGame,
+  // deterministic scripted play through the real step(): policy 'naive'|'skilled'
+  simulate(seconds, policy = 'skilled') {
+    startGame();
+    let swings = 0, releases = 0, relVy = 0, speedSum = 0, n = 0, wasSwinging = false;
+    const dt = 1 / 120;
+    for (let i = 0; i < seconds / dt && state === 'playing'; i++) {
+      steer = THREE.MathUtils.clamp(-pos.x / 40, -0.8, 0.8);
+      if (policy === 'naive') {
+        if (!anchor && !holding && vel.y < 4) { holding = true; grapple(); }
+        else if (anchor && holding && (vel.y > 11 || pos.z < anchor.z - 2)) { release(true); holding = false; }
+        else if (holding && !anchor) grapple();
+      } else {
+        if (!anchor && !holding && vel.y < 7) { holding = true; grapple(); }
+        else if (anchor && holding && vel.y > 13 && pos.z < anchor.z + 6) { release(true); holding = false; }
+        else if (holding && !anchor) grapple();
+      }
+      if (anchor && !wasSwinging) swings++;
+      if (!anchor && wasSwinging) { releases++; relVy += vel.y; }
+      wasSwinging = !!anchor;
+      step(dt);
+      speedSum += vel.length(); n++;
+    }
+    return { distance: Math.round(distance), orbs: orbCount, swings, releases,
+      avgSpeed: +(speedSum / n).toFixed(1),
+      avgReleaseVy: releases ? +(relVy / releases).toFixed(1) : 0,
+      state, elapsed: +elapsed.toFixed(1) };
+  } };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

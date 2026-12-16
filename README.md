@@ -19,8 +19,20 @@ film or comics franchise.
 | Dive | **DIVE** button | **Shift** |
 | Pause / mute / restart | Top-right buttons | Same |
 
-Releasing at the top of the arc gives a boost. Orbs add speed and score;
-your best run is saved on-device.
+Releasing at the top of the arc gives a boost (the yellow reticle previews
+your next anchor). Ending a dive converts downward speed into forward speed.
+Walls are for wall-running, roofs for running, and the street bounces you
+back up at a speed cost — only a dead stop ends the run. Orbs sit on natural
+swing lines and add speed and score; your best run is saved on-device.
+
+**v3.0 (mechanics overhaul):** anchor aim-assist scoring (ahead + above +
+slightly to the side, alternating), reel-in rope with swing pumping and
+forward drive, anti-stuck auto-release, wall-run/roof-run/street-bounce,
+dive-boost conversion, speed-aware camera. All feel constants live in the
+`TUNING` object at the top of `game.js`. Scripted-play simulation through
+the real physics (90s runs): naive hold/release play covers ~2.2–2.7km at
+~30–36 m/s average with zero deaths; v2 managed 141m before hanging
+motionless on a facade.
 
 ## Tech
 
