@@ -54,3 +54,13 @@ python3 -m http.server 8000
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## v2.0 overhaul (Dec 15, 2026)
+
+Rebuilt after playtest feedback ("looks like shit and full of bugs" — fair):
+procedural facade shader with real lit windows, articulated character with
+swing/freefall/dive/run animation, cylinder rope with anchor glow + target
+reticle, orb halos/light pillars/magnet, particles + wind streaks + synth
+wind audio, building-aware camera, fixed-timestep physics (no slow-mo, no
+tunneling), multi-touch dive, game-over/best-run flow, network-first service
+worker so updates reach players.

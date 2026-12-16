@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Dusk Swing — swing the sunset city</title>
 <meta name="description" content="A free phone-first browser game. Hold to swing between rooftops, release to fly, chase the orbs through a sunset city. No sign-up, instant play.">
-<meta name="theme-color" content="#1b1035">
+<meta name="theme-color" content="#241040">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -16,22 +16,41 @@
 <meta name="twitter:card" content="summary_large_image">
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;overflow:hidden;background:#1b1035;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
-  #c{position:fixed;inset:0;display:block}
-  .hud{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
-  .pill{background:rgba(20,10,45,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 14px;font-weight:700;font-size:15px;letter-spacing:.02em}
-  .pill small{opacity:.75;font-weight:600}
+  html,body{height:100%;height:100dvh;overflow:hidden;background:#241040;font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none;position:fixed;inset:0}
+  #c{position:fixed;inset:0;display:block;width:100%;height:100%}
+  .hud{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s}
+  body.playing .hud{opacity:1}
+  .pill{background:rgba(26,12,52,.62);border:1px solid rgba(255,205,160,.35);border-radius:999px;padding:8px 16px;font-weight:800;font-size:16px;letter-spacing:.02em;box-shadow:0 4px 18px rgba(10,0,30,.35)}
+  .pill small{opacity:.75;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+  .pill .dot{color:#ffd23f}
   .btns{display:flex;gap:8px;pointer-events:auto}
-  button{font:inherit;color:#fff;background:rgba(20,10,45,.55);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
-  button:active{transform:scale(.96)}
-  #dive{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 26px);width:92px;height:92px;border-radius:50%;font-size:15px;background:rgba(255,122,69,.75);border:2px solid rgba(255,255,255,.5);z-index:6}
-  #hint{position:fixed;left:42%;width:64vw;bottom:calc(env(safe-area-inset-bottom) + 34px);transform:translateX(-50%);z-index:5;pointer-events:none;text-align:center;font-weight:700;text-shadow:0 2px 12px rgba(0,0,0,.6);transition:opacity .6s}
-  #overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 35%,rgba(255,122,69,.35),rgba(27,16,53,.88) 70%);text-align:center;padding:24px}
-  #overlay h1{font-size:clamp(44px,11vw,84px);letter-spacing:.01em;line-height:.95;text-shadow:0 4px 30px rgba(255,90,60,.55)}
-  #overlay p{max-width:min(420px,92vw);opacity:.92;line-height:1.45}
-  #play{font-size:22px;padding:16px 46px;border-radius:999px;background:#ff7a45;border:none;box-shadow:0 10px 34px rgba(255,122,69,.55)}
-  .keys{font-size:13px;opacity:.75;max-width:92vw;line-height:1.5}
-  #toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);font-size:30px;font-weight:900;text-shadow:0 3px 18px rgba(0,0,0,.65);opacity:0;z-index:7;pointer-events:none;transition:opacity .25s}
+  button{font:inherit;color:#fff;cursor:pointer}
+  .iconbtn{width:44px;height:44px;border-radius:50%;background:rgba(26,12,52,.62);border:1px solid rgba(255,205,160,.35);display:grid;place-items:center;box-shadow:0 4px 18px rgba(10,0,30,.35)}
+  .iconbtn svg{width:20px;height:20px;fill:#ffe9d2}
+  .iconbtn:active{transform:scale(.93)}
+  #speed{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:5;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 2px 10px rgba(20,0,40,.8)}
+  body.playing #speed{opacity:1}
+  #speed b{font-size:30px;font-weight:900}
+  #speed small{display:block;font-size:11px;font-weight:700;letter-spacing:.14em;opacity:.8}
+  #dive{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 22px);width:88px;height:88px;border-radius:50%;font-size:14px;font-weight:900;letter-spacing:.1em;background:radial-gradient(circle at 35% 30%,#ffa25e,#ff5f45 70%);border:2px solid rgba(255,235,210,.75);box-shadow:0 10px 30px rgba(255,95,69,.45);z-index:6;opacity:0;pointer-events:none;transition:opacity .4s,transform .08s}
+  body.playing #dive{opacity:1;pointer-events:auto}
+  #dive.on{transform:scale(.92);filter:brightness(1.2)}
+  #hint{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 128px);transform:translateX(-50%);z-index:5;pointer-events:none;text-align:center;font-weight:800;font-size:17px;line-height:1.35;text-shadow:0 2px 14px rgba(20,0,40,.85);transition:opacity .6s;opacity:0;width:min(92vw,420px)}
+  body.playing #hint{opacity:1}
+  #hint small{font-weight:600;opacity:.85;font-size:13px}
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;background:linear-gradient(180deg,rgba(30,10,64,.25),rgba(30,10,64,.55) 78%)}
+  .overlay h1{font-size:clamp(52px,14vw,96px);font-weight:900;letter-spacing:.01em;line-height:.92;background:linear-gradient(180deg,#fff3d6 8%,#ffb37a 45%,#ff5f7a 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 26px rgba(255,95,90,.45))}
+  .overlay p{max-width:min(400px,92vw);line-height:1.5;font-size:16px;text-shadow:0 2px 12px rgba(20,0,40,.9)}
+  .bigbtn{font-size:23px;font-weight:900;padding:17px 54px;border-radius:999px;background:linear-gradient(180deg,#ffa25e,#ff5f45);border:2px solid rgba(255,240,220,.8);box-shadow:0 14px 40px rgba(255,95,69,.55);letter-spacing:.02em}
+  .bigbtn:active{transform:scale(.96)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:94vw}
+  .chip{background:rgba(26,12,52,.6);border:1px solid rgba(255,205,160,.35);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:700}
+  .chip b{color:#ffd23f}
+  #best,#finalStats{font-weight:800;font-size:17px;text-shadow:0 2px 12px rgba(20,0,40,.9)}
+  #ver{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:11px;opacity:.55;z-index:11;font-weight:700}
+  #toast{position:fixed;top:20%;left:50%;transform:translateX(-50%) scale(.8);font-size:34px;font-weight:900;color:#ffd23f;text-shadow:0 3px 20px rgba(60,20,0,.8);opacity:0;z-index:7;pointer-events:none;transition:opacity .2s,transform .2s}
+  #toast.show{opacity:1;transform:translateX(-50%) scale(1)}
+  #vignette{position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(24,6,48,.42) 100%)}
   .hidden{display:none!important}
 </style>
 <script type="importmap">
@@ -40,24 +59,45 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="vignette"></div>
 <div class="hud">
-  <div class="pill"><span id="orbs">0</span> <small>orbs</small> · <span id="time">0:00</span></div>
+  <div class="pill"><span class="dot">✦</span> <span id="orbs">0</span> <small>orbs</small> · <span id="dist">0</span><small>m</small> · <span id="time">0:00</span></div>
   <div class="btns">
-    <button id="mute" aria-label="Mute">🔊</button>
-    <button id="pause" aria-label="Pause">⏸</button>
-    <button id="restart" aria-label="Restart">↻</button>
+    <button class="iconbtn" id="mute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button>
+    <button class="iconbtn" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+    <button class="iconbtn" id="restart" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M12 5V1L6 7l6 6V9a6 6 0 1 1-6 6H4a8 8 0 1 0 8-10z"/></svg></button>
   </div>
 </div>
+<div id="speed"><b id="kmh">0</b><small>KM/H</small></div>
 <div id="toast"></div>
-<div id="hint">HOLD anywhere to swing · release to fly<br><small>drag to steer · DIVE to drop fast</small></div>
+<div id="hint">HOLD anywhere to swing<br><small>release at the top of the arc to fly · drag to steer</small></div>
 <button id="dive">DIVE</button>
-<div id="overlay">
+
+<div class="overlay" id="title">
   <h1>DUSK<br>SWING</h1>
-  <p>Swing between rooftops over a sunset city. Chase the glowing orbs, keep your speed, don't kiss the pavement.</p>
-  <button id="play">▶ Play</button>
-  <div class="keys">Phone: hold / release / drag &nbsp;·&nbsp; Desktop: hold Space, A/D steer, Shift dive</div>
-  <div class="keys" id="best"></div>
+  <p>Swing between rooftops over a city at golden hour. Chase the orbs, keep your speed — and don't kiss the pavement.</p>
+  <button class="bigbtn" id="play">▶&ensp;Play</button>
+  <div class="chips">
+    <span class="chip"><b>Hold</b> swing</span>
+    <span class="chip"><b>Release</b> fly</span>
+    <span class="chip"><b>Drag</b> steer</span>
+    <span class="chip"><b>Dive</b> drop fast</span>
+  </div>
+  <div id="best"></div>
 </div>
-<script type="module" src="game.js"></script>
+
+<div class="overlay hidden" id="over">
+  <h1 style="font-size:clamp(40px,11vw,72px)">WIPEOUT</h1>
+  <div id="finalStats"></div>
+  <button class="bigbtn" id="again">↻&ensp;Swing again</button>
+  <div class="chips"><span class="chip">Tip: release at the <b>top of the arc</b> for max boost</span></div>
+</div>
+
+<div class="overlay hidden" id="paused">
+  <h1 style="font-size:clamp(40px,11vw,72px)">PAUSED</h1>
+  <button class="bigbtn" id="resume">▶&ensp;Resume</button>
+</div>
+<div id="ver">v2.0</div>
+<script type="module" src="game.js?v=2"></script>
 </body>
 </html>
