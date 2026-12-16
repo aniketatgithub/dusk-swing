@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dusk Swing — swing the sunset city</title>
+<meta name="description" content="A free phone-first browser game. Hold to swing between rooftops, release to fly, chase the orbs through a sunset city. No sign-up, instant play.">
+<meta name="theme-color" content="#1b1035">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:title" content="Dusk Swing">
+<meta property="og:description" content="Hold to swing, release to fly. Free in your browser, made for phones.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#1b1035;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+  #c{position:fixed;inset:0;display:block}
+  .hud{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
+  .pill{background:rgba(20,10,45,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 14px;font-weight:700;font-size:15px;letter-spacing:.02em}
+  .pill small{opacity:.75;font-weight:600}
+  .btns{display:flex;gap:8px;pointer-events:auto}
+  button{font:inherit;color:#fff;background:rgba(20,10,45,.55);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
+  button:active{transform:scale(.96)}
+  #dive{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 26px);width:92px;height:92px;border-radius:50%;font-size:15px;background:rgba(255,122,69,.75);border:2px solid rgba(255,255,255,.5);z-index:6}
+  #hint{position:fixed;left:42%;width:64vw;bottom:calc(env(safe-area-inset-bottom) + 34px);transform:translateX(-50%);z-index:5;pointer-events:none;text-align:center;font-weight:700;text-shadow:0 2px 12px rgba(0,0,0,.6);transition:opacity .6s}
+  #overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 35%,rgba(255,122,69,.35),rgba(27,16,53,.88) 70%);text-align:center;padding:24px}
+  #overlay h1{font-size:clamp(44px,11vw,84px);letter-spacing:.01em;line-height:.95;text-shadow:0 4px 30px rgba(255,90,60,.55)}
+  #overlay p{max-width:min(420px,92vw);opacity:.92;line-height:1.45}
+  #play{font-size:22px;padding:16px 46px;border-radius:999px;background:#ff7a45;border:none;box-shadow:0 10px 34px rgba(255,122,69,.55)}
+  .keys{font-size:13px;opacity:.75;max-width:92vw;line-height:1.5}
+  #toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);font-size:30px;font-weight:900;text-shadow:0 3px 18px rgba(0,0,0,.65);opacity:0;z-index:7;pointer-events:none;transition:opacity .25s}
+  .hidden{display:none!important}
+</style>
+<script type="importmap">
+{"imports":{"three":"./three.module.min.js"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="pill"><span id="orbs">0</span> <small>orbs</small> · <span id="time">0:00</span></div>
+  <div class="btns">
+    <button id="mute" aria-label="Mute">🔊</button>
+    <button id="pause" aria-label="Pause">⏸</button>
+    <button id="restart" aria-label="Restart">↻</button>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="hint">HOLD anywhere to swing · release to fly<br><small>drag to steer · DIVE to drop fast</small></div>
+<button id="dive">DIVE</button>
+<div id="overlay">
+  <h1>DUSK<br>SWING</h1>
+  <p>Swing between rooftops over a sunset city. Chase the glowing orbs, keep your speed, don't kiss the pavement.</p>
+  <button id="play">▶ Play</button>
+  <div class="keys">Phone: hold / release / drag &nbsp;·&nbsp; Desktop: hold Space, A/D steer, Shift dive</div>
+  <div class="keys" id="best"></div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

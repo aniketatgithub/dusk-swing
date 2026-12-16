@@ -1,0 +1,56 @@
+# Dusk Swing
+
+**▶ Play: https://aniketatgithub.github.io/dusk-swing/**
+
+A free, phone-first browser game. Swing between rooftops over a stylized sunset
+city, chase the glowing orbs, keep your speed. No sign-up, no install, instant
+load — it also installs as a PWA if you want it on your home screen.
+
+An original game inspired by the swinging-game genre. No affiliation with any
+film or comics franchise.
+
+## Controls
+
+| | Phone | Desktop |
+|---|---|---|
+| Swing (grapple) | **Hold** anywhere | Hold **Space** |
+| Release / fly | Let go | Release Space |
+| Steer | Drag left / right | **A** / **D** or arrows |
+| Dive | **DIVE** button | **Shift** |
+| Pause / mute / restart | Top-right buttons | Same |
+
+Releasing at the top of the arc gives a boost. Orbs add speed and score;
+your best run is saved on-device.
+
+## Tech
+
+- [Three.js](https://threejs.org) r160 (vendored minified module, MIT) + vanilla JS, no build step, zero external requests
+- Procedural endless city: one `InstancedMesh` for all buildings, rows recycle
+  ahead of the player; canvas-generated window texture; gradient sky shader
+- Pendulum-constraint grapple physics, AABB rooftop collision, chase camera
+  with speed FOV kick
+- Adaptive quality: pixel-ratio cap and building density by device class,
+  no shadow maps (blob shadow), synth audio (zero audio assets)
+- PWA: manifest + service worker, works offline after first load
+
+## Hosting & scale
+
+100% static — HTML/JS/images only, **no backend**. Currently on GitHub Pages
+($0). A static site scales by CDN: moving to Cloudflare Pages (free tier,
+global edge cache) is a DNS change, and the same files can absorb effectively
+unlimited players because every visitor just downloads ~700 KB of static
+files (mostly the vendored Three.js module), cached by the service worker
+after first load. Scores are `localStorage`-only in v1; a global
+leaderboard later fits a free-tier serverless function + KV store without
+changing the game.
+
+## Run locally
+
+```sh
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
