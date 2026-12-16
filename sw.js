@@ -1,5 +1,5 @@
 // Network-first for code (updates reach players), cache fallback offline.
-const CACHE = 'dusk-swing-v4';
+const CACHE = 'dusk-swing-v5';
 const SHELL = ['./', 'index.html', 'three.module.min.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png',
   'src/main.js', 'src/physics.js', 'src/city.js', 'src/tuning.js', 'src/rng.js',

@@ -22,6 +22,9 @@ export class Sim {
     this.anchor = null;          // {x,y,z,side,building}
     this.preview = null;         // next anchor the reticle shows
     this.ropeLen = 0;
+    this.ropeTarget = 0;
+    this.steer = 0;              // smoothed steering (force input, never positional)
+    this.diveExit = null;        // {dvz, t} gradual dive-exit conversion
     this.swingTime = 0;
     this.wallTime = 0;
     this.wallSide = 0;           // sign of wall face normal x (side walls)
@@ -88,7 +91,10 @@ export class Sim {
     this.anchor = anchor;
     this.lastSide = anchor.side;
     const d = Math.hypot(anchor.x - this.pos.x, anchor.y - this.pos.y, anchor.z - this.pos.z);
-    this.ropeLen = clamp(d * T.rope.scale, T.rope.min, T.rope.max);
+    // Rope starts exactly at attach distance: clicking never moves the
+    // character. It then reels in smoothly toward the target length.
+    this.ropeLen = d;
+    this.ropeTarget = clamp(d * T.rope.scale, T.rope.min, T.rope.max);
     this.state = State.SWING;
     this.swingTime = 0;
     this.stats.swings++;
@@ -106,21 +112,13 @@ export class Sim {
     return clamp(0.55 + fwd * 0.75 + up * 0.35, 0, 1);
   }
 
-  releaseBoost(u) {
-    const R = T.release;
-    return {
-      mul: R.mulBase + u * R.mulArc,
-      up: R.upBase + u * R.upArc,
-      fwd: R.fwdBase + u * R.fwdArc,
-    };
-  }
 
   release(rescue = false) {
     if (this.state !== State.SWING) return;
     let u = this.arcQuality();
     if (rescue) u = Math.max(u, T.release.rescueU);
-    const b = this.releaseBoost(u);
-    this.vel.x *= b.mul; this.vel.y = this.vel.y * b.mul + b.up; this.vel.z = this.vel.z * b.mul - b.fwd;
+    // Momentum only: releasing never snaps velocity. Speed is built by
+    // gravity, pumping and reel-in during the swing itself.
     this.stats.releases++;
     this.stats.swingDurations.push(this.swingTime);
     if (u >= T.release.perfectU) this.stats.perfect++;
@@ -154,19 +152,24 @@ export class Sim {
     // Dive exit conversion (before state logic so it applies in air/swing).
     const wantDive = !!input.dive && this.state === State.AIR;
     if (this.diving && !wantDive && this.vel.y < -14) {
-      this.vel.z -= Math.abs(this.vel.y) * T.dive.exitConvert;
-      this.vel.y *= T.dive.exitVyKeep;
+      // Convert fall to forward speed gradually over ~0.3s (force, not snap).
+      this.diveExit = { rate: Math.abs(this.vel.y) * T.dive.exitConvert / 0.3, t: 0.3 };
       this.events.push({ type: 'diveExit' });
     }
     this.diving = wantDive;
 
     if (holdReleased && this.state === State.SWING) this.release(false);
 
+    // Steering is a smoothed force input: drag/key changes ramp in over
+    // ~0.3s, they never reposition the character.
+    const steerDelta = clamp((input.steer || 0) - this.steer, -dt * T.input.steerRate, dt * T.input.steerRate);
+    this.steer += steerDelta;
+    const inp = { ...input, steer: this.steer };
     switch (this.state) {
-      case State.SWING: this.stepSwing(input, dt); break;
-      case State.WALL: this.stepWall(input, dt, holdPressed); break;
-      case State.RUN: this.stepRun(input, dt, holdPressed); break;
-      default: this.stepAir(input, dt);
+      case State.SWING: this.stepSwing(inp, dt); break;
+      case State.WALL: this.stepWall(inp, dt, holdPressed); break;
+      case State.RUN: this.stepRun(inp, dt, holdPressed); break;
+      default: this.stepAir(inp, dt);
     }
 
     // Attach: buffered press (or armed hold after a roof jump) in air.
@@ -219,7 +222,8 @@ export class Sim {
     p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
 
     // Reel in, then taut-rope constraint (only when rope is stretched).
-    this.ropeLen = Math.max(T.rope.minReeled, this.ropeLen - T.rope.reelRate * dt);
+    const reel = this.ropeLen > this.ropeTarget ? T.rope.reelRate : T.rope.slowReelRate;
+    this.ropeLen = Math.max(T.rope.minReeled, this.ropeLen - reel * dt);
     const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
     const d = Math.hypot(dx, dy, dz);
     if (d > this.ropeLen) {
@@ -249,6 +253,12 @@ export class Sim {
     const target = Math.min(T.air.driveMax, T.air.driveTarget + (this.distance / 1000) * T.air.driveRampPerKm);
     if (this.forwardSpeed() < target) v.z -= T.air.driveAccel * dt;
     if (this.diving) v.z -= T.dive.forwardAccel * dt;
+    if (this.diveExit) {
+      v.z -= this.diveExit.rate * dt;
+      v.y += Math.abs(v.y) * (1 - T.dive.exitVyKeep) * dt / 0.3 * 0.5;
+      this.diveExit.t -= dt;
+      if (this.diveExit.t <= 0) this.diveExit = null;
+    }
     const dragK = Math.exp(-T.air.drag * this.speed() * dt);
     v.x *= dragK; v.z *= dragK;
     v.y = Math.max(v.y, this.diving ? T.dive.terminalFall : T.air.terminalFall);

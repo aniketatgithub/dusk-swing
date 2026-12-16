@@ -38,12 +38,14 @@ test('rope constraint: player never exceeds rope length from anchor', () => {
   }
 });
 
-test('release boost is monotonic in arc quality', () => {
-  const sim = new Sim(1);
-  const lo = sim.releaseBoost(0), mid = sim.releaseBoost(0.5), hi = sim.releaseBoost(1);
-  assert.ok(lo.mul < mid.mul && mid.mul < hi.mul);
-  assert.ok(lo.up < mid.up && mid.up < hi.up);
-  assert.ok(lo.fwd < mid.fwd && mid.fwd < hi.fwd);
+test('release preserves momentum (no velocity snap)', () => {
+  const sim = new Sim(1337);
+  sim.pos = { x: 0, y: 40, z: 0 }; sim.vel = { x: 2, y: 6, z: -34 };
+  sim.updatePreview(); sim.attach(sim.preview);
+  stepN(sim, { hold: true, steer: 0, dive: false }, 0.8);
+  const before = { ...sim.vel };
+  sim.release(false);
+  assert.deepEqual(sim.vel, before, 'release must not change velocity');
 });
 
 test('arc quality rises as player passes the anchor', () => {
@@ -60,9 +62,9 @@ test('dive exit converts downward speed into forward speed', () => {
   sim.pos = { x: 0, y: 80, z: 0 }; sim.vel = { x: 0, y: -40, z: -30 };
   sim.step({ hold: false, steer: 0, dive: true }); sim.events.length = 0;
   const vzBefore = sim.vel.z;
-  sim.step({ hold: false, steer: 0, dive: false }); sim.events.length = 0;
-  assert.ok(sim.vel.z < vzBefore - 8, `vz ${vzBefore} -> ${sim.vel.z}`);
-  assert.ok(sim.vel.y > -30, 'fall softened on dive exit');
+  stepN(sim, { hold: false, steer: 0, dive: false }, 0.3); // gradual conversion window
+  assert.ok(sim.vel.z < vzBefore - 3, `vz ${vzBefore} -> ${sim.vel.z}`);
+  assert.ok(sim.vel.y > -42, 'fall softened on dive exit');
 });
 
 test('steering accelerates laterally in air', () => {
@@ -186,4 +188,57 @@ test('scripted play: naive progresses, skilled flies (90s, 5 seeds)', () => {
     assert.ok(s.avgReleaseVy > 8, `skilled releases upward (${s.avgReleaseVy})`);
     assert.ok(s.avgSwing > 0.7 && s.avgSwing < 1.8, `swing cadence ${s.avgSwing}s`);
   }
+});
+
+test('clicking never repositions the character (position continuity)', () => {
+  // Regression: attach used to set ropeLen=0.8*distance (clamped <=43m)
+  // with anchors up to 84m away, so the rope constraint yanked the
+  // character up to ~28m toward the anchor in a single step on click.
+  for (const seed of [1337, 42, 777, 2026, 99]) {
+    const sim = new Sim(seed);
+    let maxExcess = 0;
+    for (let i = 0; i < 120 * 30; i++) {
+      const before = { ...sim.pos };
+      const speedBefore = sim.speed();
+      // Adversarial input: tap cycles, instant full drag-steer flips,
+      // dive toggles (second finger) mid-swing and mid-flight.
+      const hold = (i % 170) > 60;
+      const steer = (i % 240) < 120 ? 1 : -1;
+      const dive = (i % 300) > 260;
+      sim.step({ hold, steer, dive }); sim.events.length = 0;
+      const moved = Math.hypot(sim.pos.x - before.x, sim.pos.y - before.y, sim.pos.z - before.z);
+      // Integration + bounded collision resolution (<=0.85m) is all that
+      // may ever move the character in one step.
+      const bound = Math.max(speedBefore, sim.speed()) * T.fixedDt + 0.85;
+      maxExcess = Math.max(maxExcess, moved - bound);
+      assert.ok(moved <= bound, `seed ${seed} step ${i}: moved ${moved.toFixed(2)}m, bound ${bound.toFixed(2)}m`);
+      if (sim.state === State.DEAD) break;
+    }
+    assert.ok(maxExcess <= 0, `seed ${seed} excess ${maxExcess}`);
+  }
+});
+
+test('rope starts at attach distance and reels in smoothly', () => {
+  const sim = new Sim(1337);
+  sim.pos = { x: 0, y: 40, z: 0 }; sim.vel = { x: 0, y: 0, z: -30 };
+  sim.updatePreview();
+  const a = sim.preview;
+  const d = Math.hypot(a.x - sim.pos.x, a.y - sim.pos.y, a.z - sim.pos.z);
+  sim.attach(a);
+  assert.ok(Math.abs(sim.ropeLen - d) < 1e-9, `ropeLen ${sim.ropeLen} != attach distance ${d}`);
+  let prevRope = sim.ropeLen;
+  for (let t = 0; t < 1 && sim.state === State.SWING; t += T.fixedDt) {
+    sim.step({ hold: true, steer: 0, dive: false }); sim.events.length = 0;
+    assert.ok(prevRope - sim.ropeLen <= T.rope.reelRate * T.fixedDt + 1e-9, 'reel-in is gradual');
+    prevRope = sim.ropeLen;
+  }
+});
+
+test('steering ramps in as a force, never snaps', () => {
+  const sim = new Sim(7);
+  sim.pos = { x: 0, y: 80, z: 0 }; sim.vel = { x: 0, y: 0, z: -30 };
+  sim.step({ hold: false, steer: 1, dive: false }); sim.events.length = 0;
+  assert.ok(Math.abs(sim.vel.x) < 0.2, `first-step vx ${sim.vel.x} should be tiny (smoothed steer)`);
+  stepN(sim, { hold: false, steer: 1, dive: false }, 0.5);
+  assert.ok(sim.vel.x > 12, 'full steering authority after ramp');
 });

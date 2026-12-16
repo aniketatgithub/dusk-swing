@@ -94,7 +94,7 @@ async function shareScore() {
 let autoHold = false;
 function autopilotInput() {
   if ((sim.state === State.AIR || sim.state === State.RUN || sim.state === State.WALL) && !autoHold && sim.vel.y < 6) autoHold = true;
-  else if (sim.state === State.SWING && sim.arcQuality() > 0.82) autoHold = false;
+  else if (sim.state === State.SWING && sim.anchor && (sim.anchor.z - sim.pos.z) / sim.ropeLen > 0.45) autoHold = false;
   return {
     hold: autoHold,
     steer: Math.max(-1, Math.min(1, -sim.pos.x / 18 - sim.vel.x / 40)),

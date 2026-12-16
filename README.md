@@ -1,6 +1,6 @@
 # Dusk Swing
 
-**▶ Play: https://aniketatgithub.github.io/dusk-swing/?v=4**
+**▶ Play: https://aniketatgithub.github.io/dusk-swing/?v=5**
 
 A free, phone-first browser game. Swing between rooftops over a stylized sunset
 city, chase the orbs, keep your speed. No sign-up, no install, instant
@@ -20,13 +20,23 @@ film or comics franchise.
 | Pause / mute / restart | Top-right buttons | **P** / **M** / **R** |
 
 The yellow reticle previews your next anchor — a press is never whiffed: hold
-and the grapple fires the moment a good anchor exists. Release at the top of
-the arc for a boost ("PERFECT RELEASE" when you nail it). Ending a dive
+and the grapple fires the moment a good anchor exists. The rope attaches at exactly your distance from the anchor and reels in
+smoothly — clicking never moves you. Release at the top of the arc and your
+momentum does the rest ("PERFECT RELEASE" when you nail it). Ending a dive
 converts downward speed into forward speed. Walls are for wall-running and
 climbing, roofs for running, and the street bounces you back up at a speed
 cost — only a dead stop ends the run. Orbs sit on natural swing lines and
 chain into combos; your best run is saved on-device and shareable from the
 game-over screen.
+
+## v5.0 — input never repositions you
+
+v4's click attached a rope shorter than the distance to the anchor, so the
+constraint yanked the character toward the anchor in one step. v5: rope
+starts at exact attach distance and reels in smoothly, release preserves
+momentum exactly, steering ramps in as a smoothed force, dive-exit
+conversion is gradual. A regression test asserts per-step position
+continuity under adversarial tap/drag/dive sequences.
 
 ## v4.0 — bottom-up rebuild
 
@@ -59,12 +69,16 @@ through the real physics, 5 seeds):
 
 | policy | distance | avg speed | swings | deaths |
 |---|---|---|---|---|
-| naive (fixed hold/release rhythm) | 2.8–3.2 km | 34–38 m/s | ~44 | 0 |
-| skilled (release at arc top) | 4.3–4.7 km | 41 m/s | 59–66 | 0 |
+| naive (fixed hold/release rhythm) | 2.6–2.9 km | 34–38 m/s | ~44 | 0 |
+| skilled (release at arc top) | 3.5–3.6 km | 42–44 m/s | 46–54 | 0 |
 
-Swing cadence ~1.0–1.2s per swing, skilled releases average +12 m/s upward.
-Unit tests (`node --test tests/physics.test.mjs`, 15 tests) cover pendulum
-speed build, rope constraint, release-boost curve, dive conversion, steering,
+(v5 numbers: rope attaches at true distance and release is momentum-only —
+no teleport on click, no velocity snap on release; v4's longer distances
+included both.) Swing cadence ~1.2–1.5s per skilled swing, releases
+average +13–18 m/s upward. Unit tests
+(`node --test tests/physics.test.mjs`, 18 tests) cover pendulum
+speed build, rope constraint, position continuity under adversarial
+click/drag/dive input, momentum-preserving release, dive conversion, steering,
 anchor aim-assist/alternation, no-whiffed-holds, roof/wall/street behaviour,
 state-machine exits (no stuck states), determinism, and the scripted-play
 thresholds above. Headless QA (`node tools/qa.cjs`) drives iPhone

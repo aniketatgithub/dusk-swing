@@ -24,7 +24,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   let p = await page(390, 844);
   await p.goto(`${BASE}/?seed=1337`, { waitUntil: 'networkidle0', timeout: 45000 });
   await sleep(3500);
-  await p.screenshot({ path: 'screenshots/v4-title.png' }); shots.push('v4-title');
+  await p.screenshot({ path: 'screenshots/v5-title.png' }); shots.push('v5-title');
 
   // Simulated touch play: tap Play, hold/release rhythm with drag steer.
   await p.tap('#play');
@@ -42,24 +42,24 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(550);
   }
   const touchSnap = await p.evaluate(() => window.__game.snapshot());
-  await p.screenshot({ path: 'screenshots/v4-touch.png' }); shots.push('v4-touch');
+  await p.screenshot({ path: 'screenshots/v5-touch.png' }); shots.push('v5-touch');
   await p.close();
 
   // Autopilot gameplay portrait + landscape (deterministic seed)
   p = await page(390, 844);
   await p.goto(`${BASE}/?seed=1337&auto=1`, { waitUntil: 'networkidle0', timeout: 45000 });
   await sleep(6000);
-  await p.screenshot({ path: 'screenshots/v4-portrait.png' }); shots.push('v4-portrait');
+  await p.screenshot({ path: 'screenshots/v5-portrait.png' }); shots.push('v5-portrait');
   const snap1 = await p.evaluate(() => window.__game.snapshot());
   await sleep(12000);
   const snap2 = await p.evaluate(() => window.__game.snapshot());
-  await p.screenshot({ path: 'screenshots/v4-swing.png' }); shots.push('v4-swing');
+  await p.screenshot({ path: 'screenshots/v5-swing.png' }); shots.push('v5-swing');
   await p.close();
 
   p = await page(844, 390);
   await p.goto(`${BASE}/?seed=42&auto=1`, { waitUntil: 'networkidle0', timeout: 45000 });
   await sleep(7000);
-  await p.screenshot({ path: 'screenshots/v4-landscape.png' }); shots.push('v4-landscape');
+  await p.screenshot({ path: 'screenshots/v5-landscape.png' }); shots.push('v5-landscape');
   const snap3 = await p.evaluate(() => window.__game.snapshot());
   await p.close();
   await browser.close();

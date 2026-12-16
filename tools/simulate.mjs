@@ -20,7 +20,7 @@ export function runPolicy(seed, seconds, policy) {
         if (!hold && sim.vel.y < 6) hold = true;
         dive = sim.pos.y > 62 && sim.vel.y < -4;
       } else if (sim.state === State.SWING) {
-        if (sim.arcQuality() > 0.82) hold = false;
+        if (sim.anchor && (sim.anchor.z - sim.pos.z) / sim.ropeLen > 0.45) hold = false; // release past the anchor, top of arc
       }
       steer = Math.max(-1, Math.min(1, -sim.pos.x / 18 - sim.vel.x / 40));
     }
