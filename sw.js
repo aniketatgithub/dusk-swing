@@ -1,6 +1,10 @@
-// Network-first for code (so updates actually reach players), cache fallback offline.
-const CACHE = 'dusk-swing-v3';
-const SHELL = ['./', 'index.html', 'game.js', 'three.module.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+// Network-first for code (updates reach players), cache fallback offline.
+const CACHE = 'dusk-swing-v4';
+const SHELL = ['./', 'index.html', 'three.module.min.js', 'manifest.webmanifest',
+  'icon-192.png', 'icon-512.png',
+  'src/main.js', 'src/physics.js', 'src/city.js', 'src/tuning.js', 'src/rng.js',
+  'src/input.js', 'src/audio.js', 'src/character.js', 'src/world.js',
+  'src/camera.js', 'src/ui.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -14,6 +18,6 @@ self.addEventListener('fetch', e => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return res;
-    }).catch(() => caches.match(e.request).then(hit => hit || caches.match('index.html')))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
   );
 });
